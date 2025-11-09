@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Stripe Pricing Demo</title>
+    <script src="https://js.stripe.com/v3/"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 40px 20px;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        h1 {
+            text-align: center;
+            color: white;
+            margin-bottom: 50px;
+            font-size: 2.5em;
+        }
+        .pricing-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+            gap: 30px;
+            margin-bottom: 30px;
+        }
+        .price-card {
+            background: white;
+            border-radius: 15px;
+            padding: 30px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+            transition: transform 0.3s ease;
+        }
+        .price-card:hover {
+            transform: translateY(-10px);
+        }
+        .product-name {
+            font-size: 1.5em;
+            font-weight: bold;
+            margin-bottom: 10px;
+            color: #333;
+        }
+        .product-description {
+            color: #666;
+            margin-bottom: 20px;
+            font-size: 0.95em;
+        }
+        .price {
+            font-size: 2.5em;
+            font-weight: bold;
+            color: #667eea;
+            margin-bottom: 20px;
+        }
+        .price span {
+            font-size: 0.4em;
+            color: #999;
+        }
+        .buy-btn {
+            width: 100%;
+            padding: 15px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 1.1em;
+            font-weight: 600;
+            cursor: pointer;
+            transition: opacity 0.3s;
+        }
+        .buy-btn:hover {
+            opacity: 0.9;
+        }
+        .buy-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+        .loading {
+            text-align: center;
+            color: white;
+            font-size: 1.2em;
+        }
+        .error {
+            background: #ff4444;
+            color: white;
+            padding: 15px;
+            border-radius: 8px;
+            text-align: center;
+            margin-bottom: 20px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Choose Your Plan</h1>
+        <div id="error-message"></div>
+        <div id="loading" class="loading">Loading pricing plans...</div>
+        <div id="pricing-grid" class="pricing-grid"></div>
+    </div>
+
+    <script>
+        // Initialize Stripe with your publishable key
+        const stripe = Stripe('pk_test_51SQ1HqANCeUjjxnIpQKbDnyun2bUO5fDTrXWYD3eHQMrsdtoXYIkdsnHtkqVxh3lFXSQQP4EO2QNo9YL9khJsMZ000KUtAV5fP'); // Replace with your key
+        
+        async function loadPrices() {
+            try {
+                const response = await fetch('http://localhost:3000/api/prices');
+                const prices = await response.json();
+                
+                document.getElementById('loading').style.display = 'none';
+                
+                const grid = document.getElementById('pricing-grid');
+                
+                prices.forEach(price => {
+                    const card = document.createElement('div');
+                    card.className = 'price-card';
+                    
+                    const amount = (price.unit_amount / 100).toFixed(2);
+                    const interval = price.recurring ? `/${price.recurring.interval}` : '';
+                    
+                    card.innerHTML = `
+                        <div class="product-name">${price.product.name}</div>
+                        <div class="product-description">${price.product.description || ''}</div>
+                        <div class="price">$${amount}<span>${interval}</span></div>
+                        <button class="buy-btn" onclick="checkout('${price.id}')">
+                            Subscribe Now
+                        </button>
+                    `;
+                    
+                    grid.appendChild(card);
+                });
+            } catch (error) {
+                document.getElementById('loading').style.display = 'none';
+                showError('Failed to load pricing plans: ' + error.message);
+            }
+        }
+
+        async function checkout(priceId) {
+            try {
+                const response = await fetch('http://localhost:3000/api/create-checkout-session', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ priceId })
+                });
+
+                const session = await response.json();
+                
+                if (session.error) {
+                    showError(session.error);
+                    return;
+                }
+
+                const result = await stripe.redirectToCheckout({
+                    sessionId: session.sessionId
+                });
+
+                if (result.error) {
+                    showError(result.error.message);
+                }
+            } catch (error) {
+                showError('Checkout failed: ' + error.message);
+            }
+        }
+
+        function showError(message) {
+            const errorDiv = document.getElementById('error-message');
+            errorDiv.innerHTML = `<div class="error">${message}</div>`;
+            setTimeout(() => errorDiv.innerHTML = '', 5000);
+        }
+
+        // Load prices on page load
+        loadPrices();
+    </script>
+</body>
+</html>
